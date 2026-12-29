@@ -7,22 +7,23 @@ Try https://teammatching.madcamp.io/
 
 ### utils/algorithm.ts
 
-- main logic for team matching
-- **make_graph** constructs graph given array of students - helper function
-- **mcmf** runs Minimum Cost Maximum Flow on given graph - helper function
 - **match** returns complete matching result given array of students
 
 ## Algorithm Description
 
-- 이 알고리즘은 사람을 majority와 minority 두 가지로 구분하며, 다양성을 위해 majority와 minority가 최대한 많이 매칭될 수 있도록 하는 것이 목표이다. 몰입캠프의 경우 majority는 타대생, minority는 KAIST생이다.
-- 즉, 이 알고리즘의 목표는 n명의 사람이 주어질 때, 아래의 조건을 만족하는 1주차 팀 n/2개, 2주차 팀 n/2개를 생성하는 것이다.
+- 1주차 팀과 2주차 팀을 만든다. 모든 팀은 2인이며, 인원이 홀수면 3인 팀이 1개 생긴다.
+- **모든 학생은 두 주차 모두 반드시 팀에 배정된다.**
+- 아래 기준을 앞의 것부터 우선해서 최적화한다.
+  1. 1주차에 같은 팀이었던 사람과 2주차에 다시 같은 팀이 되지 않는다.
+  2. 2주 동안 한 번도 KAIST생과 팀을 하지 못하는 타대생 수를 최소화한다.
+  3. 2주 동안 한 번도 이성과 팀을 하지 못하는 사람 수를 최소화한다.
+- KAIST생 1명은 2주 동안 타대생을 최대 2명(3인 팀이면 그 이상)만 만날 수 있다. 따라서 KAIST생이 적으면 2번 기준을 모두 만족할 수는 없지만, 그런 경우에도 남는 타대생끼리 팀을 만들어 모두 배정한다.
+- 방법: 각 기준에 가중치를 둔 점수를 정하고, 담금질 기법(simulated annealing)으로 팀원 자리를 바꿔 가며 점수를 낮춘다. 이론상 최선의 점수에 도달하면 바로 멈춘다. 분반 규모(20명 내외)는 1초 이내, 80명은 수 초 안에 끝난다.
+- 이전 버전(최소 비용 최대 유량)은 "모든 타대생이 KAIST생과 한 번은 팀을 한다"를 반드시 지켜야 하는 조건으로 두어서, KAIST생이 전체의 1/4보다 적으면 일부 학생이 결과에서 빠지는 문제가 있었다.
 
-  - 모든 팀은 2인으로 구성된다.
-  - 1주차에 같은 팀을 했던 사람과는 2주차에 같은 팀을 할 수 없다.
-  - 모든 majority는 2주 동안 적어도 한 번은 minority와 팀을 해야 한다.
-  - 위의 모든 조건을 만족하는 매칭이 여러 개인 경우, 2주 동안 한 번도 이성과 팀을 할 수 없는 사람의 수를 최소화한다.
+## (참고) 이전 알고리즘: 최소 비용 최대 유량
 
-- 시간복잡도 : O(n^4)
+아래는 현재 코드에서는 쓰지 않는 이전 버전의 설명이다.
 
 ### Example
 

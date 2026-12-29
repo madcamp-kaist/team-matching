@@ -1,364 +1,161 @@
-import { Queue } from "@datastructures-js/queue";
 export type Student = {
   name: string;
   gender: "남" | "여";
   school: string;
 };
 
-type Edge = {
-  next: number;
-  cost: number;
-};
-
-type Graph = {
-  n: number; // number of nodes in graph
-  source: number;
-  sink: number;
-  dummy: number;
-  C: number[][];
-  F: number[][];
-  v: Edge[][];
-  majorities: Student[];
-  minorities: Student[];
-};
-
-const NUM_DUMMY = 8;
-
-const make_graph = (students: Student[]) => {
-  let majorities = students.filter(({ school }) => school == "KAIST");
-  let minorities = students.filter(({ school }) => school != "KAIST");
-
-  if (majorities.length < minorities.length)
-    [majorities, minorities] = [minorities, majorities];
-
-  const n = majorities.length;
-  const m = minorities.length;
-  const node_cnt = NUM_DUMMY * n + NUM_DUMMY * m + 4;
-  const dummy2 = NUM_DUMMY * n + NUM_DUMMY * m + 3;
-  const dummy = NUM_DUMMY * n + NUM_DUMMY * m + 2;
-  const sink = NUM_DUMMY * n + NUM_DUMMY * m + 1;
-
-  let C: number[][] = [];
-  let F: number[][] = [];
-  let v: Edge[][] = [];
-  for (let i = 0; i < node_cnt; i++) C.push(new Array<number>(node_cnt));
-  for (let i = 0; i < node_cnt; i++) F.push(new Array<number>(node_cnt));
-  for (let i = 0; i < node_cnt; i++) v.push(new Array<Edge>());
-  for (let i = 0; i < node_cnt; i++)
-    for (let j = 0; j < node_cnt; j++) C[i][j] = F[i][j] = 0;
-
-  const add_edge = (
-    from: number,
-    to: number,
-    cost: number,
-    capacity: number
-  ) => {
-    v[from].push({ next: to, cost });
-    v[to].push({ next: from, cost: -cost });
-    C[from][to] = capacity;
-  };
-
-  // source -> major
-  for (let i = 1; i <= n; i++) {
-    add_edge(0, NUM_DUMMY * i, 0, 2);
-  }
-
-  // major -> gender
-  for (let i = 1; i <= n; i++) {
-    const start = NUM_DUMMY * i;
-    const isMale = majorities[i - 1].gender == "남";
-    const male = {
-      end: start - 1,
-      dummy: [start - 3, start - 4],
-    };
-    const female = {
-      end: start - 2,
-      dummy: [start - 5, start - 6],
-    };
-    const inside_dummy = start - 7;
-
-    add_edge(start, male.dummy[0], 0, 1);
-    add_edge(start, female.dummy[0], 0, 1);
-    add_edge(male.dummy[0], male.end, isMale ? 0 : 0, 1);
-    add_edge(female.dummy[0], female.end, !isMale ? 0 : 0, 1);
-
-    add_edge(
-      isMale ? male.dummy[0] : female.dummy[0],
-      inside_dummy,
-      isMale ? 100 : 99,
-      1
-    );
-    add_edge(
-      !isMale ? male.dummy[0] : female.dummy[0],
-      inside_dummy,
-      isMale ? 10000 : 9900,
-      1
-    );
-
-    add_edge(inside_dummy, dummy, 0, 1);
-
-    add_edge(start, male.dummy[1], 0, 1);
-    add_edge(start, female.dummy[1], 0, 1);
-    add_edge(male.dummy[1], male.end, isMale ? 1000000 : -1, 1);
-    add_edge(female.dummy[1], female.end, !isMale ? 1000000 : -1, 1);
-  }
-
-  // gender -> minor
-  for (let i = 1; i <= m; i++) {
-    const end = NUM_DUMMY * n + NUM_DUMMY * i;
-    const male = {
-      start: end - 1,
-      dummy: [end - 3, end - 4],
-    };
-    const female = {
-      start: end - 2,
-      dummy: [end - 5, end - 6],
-    };
-    const isMale = minorities[i - 1].gender == "남";
-    /*const minor = NUM_DUMMY*n + NUM_DUMMY*i
-      const male = minor - 1
-      const female = minor - 2
-      const male_dummy = minor - 3
-      const female_dummy = minor - 4*/
-
-    add_edge(male.start, end, isMale ? 0 : 0, 1);
-    add_edge(female.start, end, !isMale ? 0 : 0, 1);
-
-    add_edge(male.start, male.dummy[1], isMale ? 1000000 : -1, 1);
-    add_edge(female.start, female.dummy[1], !isMale ? 1000000 : -1, 1);
-
-    add_edge(male.dummy[1], end, 0, 1);
-    add_edge(female.dummy[1], end, 0, 1);
-  }
-
-  // gender -> gender
-  for (let i = 1; i <= n; i++) {
-    for (let j = 1; j <= m; j++) {
-      const from = NUM_DUMMY * i - (minorities[j - 1].gender == "남" ? 1 : 2);
-      const to =
-        NUM_DUMMY * (n + j) - (majorities[i - 1].gender == "남" ? 1 : 2);
-      add_edge(from, to, 0, 1);
-    }
-  }
-
-  // minor -> sink
-  for (let j = 1; j <= m; j++) {
-    add_edge(NUM_DUMMY * (n + j), sink, 0, 2);
-  }
-
-  // major -> dummy
-  /*for(let i=1;i<=n;i++) {
-      add_edge(NUM_DUMMY*i - (majorities[i-1].gender == "남" ? 1 : 2), dummy, 0, 1) // 5*i-1?
-    }*/
-
-  // dummy -> sink
-  add_edge(dummy, sink, 100000000, 100);
-
-  const graph: Graph = {
-    C,
-    F,
-    source: 0,
-    sink,
-    dummy,
-    v,
-    n: node_cnt,
-    majorities,
-    minorities,
-  };
-  return graph;
-};
-
-const mcmf = ({ n, source, sink, C, F, v }: Graph) => {
-  let cnt = 0;
-  let ans = 0;
-
-  while (true) {
-    let prev = new Array<number>(n);
-    let d = new Array<number>(n);
-    let inq = new Array<boolean>(n);
-
-    for (let i = 0; i < n; i++) {
-      inq[i] = false;
-      prev[i] = -1;
-      d[i] = 1000000000;
-    }
-
-    let q = new Queue<number>();
-    d[source] = 0;
-    q.push(source);
-    inq[source] = true;
-
-    while (!q.isEmpty()) {
-      const cur = q.front();
-      q.pop();
-      inq[cur] = false;
-
-      for (let i = 0; i < v[cur].length; i++) {
-        const x = v[cur][i];
-        const next = x.next;
-        const cost = x.cost;
-        if (C[cur][next] - F[cur][next] <= 0) {
-          continue;
-        }
-        if (d[next] > d[cur] + cost) {
-          prev[next] = cur;
-          d[next] = d[cur] + cost;
-          if (!inq[next]) {
-            q.push(next);
-            inq[next] = true;
-          }
-        }
-      }
-    }
-    if (prev[sink] == -1) break;
-    let flow = 1000000000;
-    for (let i = sink; i != source; i = prev[i])
-      flow = Math.min(flow, C[prev[i]][i] - F[prev[i]][i]);
-    for (let i = sink; i != source; i = prev[i]) {
-      F[prev[i]][i] += flow;
-      F[i][prev[i]] -= flow;
-    }
-    cnt += flow;
-    ans += d[sink] * flow;
-  }
-  console.log(cnt, ans);
-};
-
 type Team = [Student, Student] | [Student, Student, Student];
 export type Matching = Team[];
-export const match = (students: Student[], seed?: string) => {
-  let graph = make_graph(students);
 
-  mcmf(graph);
+/*
+ * 1주차, 2주차 팀을 만든다. 모든 팀은 2인이며, 인원이 홀수면 3인 팀이 1개 생긴다.
+ * 아래 기준을 앞의 것부터 우선해서 최적화한다.
+ *   1. 1주차에 같은 팀이었던 사람과 2주차에 다시 같은 팀이 되지 않는다.
+ *   2. 2주 동안 한 번도 KAIST생과 팀을 하지 못하는 타대생 수를 최소화한다.
+ *   3. 2주 동안 한 번도 이성과 팀을 하지 못하는 사람 수를 최소화한다.
+ * KAIST생이 적어 2번을 모두 만족할 수 없어도 모든 학생이 두 주차 모두 배정된다.
+ */
 
-  const n = graph.majorities.length;
-  const m = graph.minorities.length;
-  const F = graph.F;
-  const a: Student[] = [
-    ...graph.majorities,
-    ...graph.minorities,
-    { name: "dummy", school: "dummy", gender: "남" },
-  ];
+const W_REPEAT = 1_000_000;
+const W_KAIST = 1_000;
+const W_GENDER = 1;
 
-  let partners = new Array<number[]>(n + m);
-  let dummy_but_matched = new Set<Student>();
-  let dummy_not_matched = new Set<Student>();
+export const isKaist = (s: Student) =>
+  String(s.school ?? "").trim().toUpperCase() == "KAIST";
 
-  for (let i = 0; i < n + m + 1; i++) {
-    partners[i] = [];
-  }
-
-  for (let i = 1; i <= n; i++) {
-    for (let j = 1; j <= m; j++) {
-      const major = NUM_DUMMY * i;
-      const minor = NUM_DUMMY * (n + j);
-      if (
-        F[major - 1][minor - 1] == 1 ||
-        F[major - 1][minor - 2] == 1 ||
-        F[major - 2][minor - 1] == 1 ||
-        F[major - 2][minor - 2] == 1
-      ) {
-        partners[i - 1].push(n + j - 1);
-        partners[n + j - 1].push(i - 1);
-        // console.log(i-1, n+j-1)
-      }
-    }
-  }
-  for (let i = 0; i < n + m; i++) {
-    if (partners[i].length == 1) {
-      const next: number = partners[i][0];
-      partners[i].push(n + m);
-      partners[n + m].push(i);
-
-      if (a[next].gender == a[i].gender) {
-        dummy_not_matched.add(a[i]);
-      } else {
-        dummy_but_matched.add(a[i]);
-      }
-    }
-  }
-
-  let matching: Matching[] = [[], []];
-  let unmatched: Student[][] = [[], []]; //[new Set(a), new Set(a)]
-
-  const dfs = (cur: number, week: number, prev?: number) => {
-    if (partners[cur].length == 0) return;
-    let next = partners[cur][0];
-    if (cur == n + m && prev != undefined) {
-      let sames = partners[cur].filter((v) => a[v].gender == a[prev].gender);
-      if (sames.length > 0) {
-        next = sames[0];
-      }
-    }
-    partners[cur].splice(partners[cur].indexOf(next), 1);
-    partners[next].splice(partners[next].indexOf(cur), 1);
-
-    // unmatched[week].delete(a[cur])
-    // unmatched[week].delete(a[next])
-
-    if (cur != n + m && next != n + m) matching[week].push([a[cur], a[next]]);
-    else unmatched[week].push(cur != n + m ? a[cur] : a[next]);
-    dfs(next, week == 0 ? 1 : 0, cur);
+// 시드 문자열로 재현 가능한 난수 생성 (시드가 없으면 매번 다른 결과)
+const makeRandom = (seed?: string) => {
+  let h = 2166136261;
+  const str = seed ?? `${Date.now()}-${Math.random()}`;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+  let a = h >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+};
 
-  for (let i = n; i < n + m; i++) {
-    dfs(i, 0);
+// 순서(perm)를 앞에서부터 2명씩 끊어 팀 번호를 매긴다. 홀수면 마지막 3명이 한 팀.
+const teamIds = (perm: number[]) => {
+  const n = perm.length;
+  const pairs = Math.floor(n / 2);
+  const id = new Array<number>(n);
+  perm.forEach((p, pos) => (id[p] = Math.min(Math.floor(pos / 2), pairs - 1)));
+  return id;
+};
+
+const evaluate = (students: Student[], kaist: boolean[], perms: number[][]) => {
+  const n = students.length;
+  const ids = perms.map(teamIds);
+  // 주차별 팀 구성원 목록
+  const members = ids.map((id) => {
+    const t: number[][] = [];
+    id.forEach((team, p) => (t[team] ??= []).push(p));
+    return t;
+  });
+  const hasKaist = kaist.some((v) => v);
+  let repeat = 0;
+  let noKaist = 0;
+  let noGender = 0;
+  for (let i = 0; i < n; i++) {
+    const m0 = members[0][ids[0][i]];
+    const m1 = members[1][ids[1][i]];
+    let metKaist = false;
+    let metOpposite = false;
+    for (const j of m0) {
+      if (j == i) continue;
+      if (i < j && ids[1][j] == ids[1][i]) repeat++;
+      if (kaist[j]) metKaist = true;
+      if (students[j].gender != students[i].gender) metOpposite = true;
+    }
+    for (const j of m1) {
+      if (j == i) continue;
+      if (kaist[j]) metKaist = true;
+      if (students[j].gender != students[i].gender) metOpposite = true;
+    }
+    if (hasKaist && !kaist[i] && !metKaist) noKaist++;
+    if (!metOpposite) noGender++;
+  }
+  return repeat * W_REPEAT + noKaist * W_KAIST + noGender * W_GENDER;
+};
+
+const shuffle = (arr: number[], random: () => number) => {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+};
+
+// 어떤 배정으로도 넘을 수 없는 점수 하한. 이 값에 도달하면 탐색을 멈춘다.
+// 2주 동안 한 사람이 만날 수 있는 상대는 주차당 1명(3인 팀이면 2명)이다.
+const lowerBound = (students: Student[], kaist: boolean[]) => {
+  const n = students.length;
+  const extra = n % 2 == 1 ? 2 : 0; // 3인 팀은 주차마다 1명을 더 만나게 해 준다
+  const shortfall = (few: number, many: number) =>
+    few == 0 ? 0 : Math.max(0, many - 2 * few - extra);
+  const k = kaist.filter((v) => v).length;
+  const female = students.filter((s) => s.gender == "여").length;
+  const male = n - female;
+  const gender =
+    female == 0 || male == 0 ? n : shortfall(Math.min(female, male), Math.max(female, male));
+  return shortfall(k, n - k) * W_KAIST + gender * W_GENDER;
+};
+
+const toTeams = (students: Student[], perm: number[]): Matching => {
+  const ids = teamIds(perm);
+  const teams: Student[][] = [];
+  perm.forEach((p) => (teams[ids[p]] ??= []).push(students[p]));
+  // KAIST생이 있는 팀을 먼저 보여준다
+  return (teams as Team[]).sort((a, b) => Number(b.some(isKaist)) - Number(a.some(isKaist)));
+};
+
+export const match = (students: Student[], seed?: string): Matching[] => {
+  const n = students.length;
+  if (n < 2) return [[], []];
+
+  const random = makeRandom(seed);
+  const kaist = students.map(isKaist);
+  const restarts = 8;
+  const steps = Math.max(20000, 3000 * n);
+  const target = lowerBound(students, kaist);
+
+  let best: number[][] = [];
+  let bestCost = Infinity;
+
+  for (let r = 0; r < restarts && bestCost > target; r++) {
+    let perms = [0, 1].map(() => shuffle([...Array(n).keys()], random));
+    let cost = evaluate(students, kaist, perms);
+    let temp = 2 * W_KAIST;
+    const cooling = Math.pow(0.01 / temp, 1 / steps);
+
+    for (let s = 0; s < steps && cost > target; s++, temp *= cooling) {
+      // 한 주차에서 두 학생의 자리를 바꿔 본다
+      const w = random() < 0.5 ? 0 : 1;
+      const i = Math.floor(random() * n);
+      const j = Math.floor(random() * n);
+      if (i == j) continue;
+      const p = perms[w];
+      [p[i], p[j]] = [p[j], p[i]];
+      const next = evaluate(students, kaist, perms);
+      if (next <= cost || random() < Math.exp((cost - next) / temp)) {
+        cost = next;
+        if (cost < bestCost) {
+          bestCost = cost;
+          best = perms.map((v) => [...v]);
+        }
+      } else {
+        [p[i], p[j]] = [p[j], p[i]];
+      }
+    }
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = perms.map((v) => [...v]);
+    }
   }
 
-  //console.log(dummy_but_matched)
-  //console.log(dummy_not_matched)
-
-  const isMale = (student: Student) => student.gender == "남";
-  const isFemale = (student: Student) => student.gender == "여";
-  const containedIn = (set: Set<Student>) => (student: Student) =>
-    set.has(student);
-
-  for (let i = 0; i < 2; i++) {
-    // week
-    let unmatched_males = [
-      ...unmatched[i].filter(isMale).filter(containedIn(dummy_but_matched)),
-      ...unmatched[i].filter(isMale).filter(containedIn(dummy_not_matched)),
-    ];
-    let unmatched_females = [
-      ...unmatched[i].filter(isFemale).filter(containedIn(dummy_but_matched)),
-      ...unmatched[i].filter(isFemale).filter(containedIn(dummy_not_matched)),
-    ];
-    while (unmatched_females.length > 0 && unmatched_males.length > 0) {
-      let female = unmatched_females.pop();
-      let male = unmatched_males.pop();
-      if (female === undefined || male === undefined) {
-        alert("an error occured");
-        continue;
-      }
-      matching[i].push([female, male]);
-    }
-
-    let last_one: Student | null = null;
-
-    while (unmatched_females.length >= 2) {
-      let [v1, v2] = [unmatched_females.pop(), unmatched_females.pop()];
-      if (v1 === undefined || v2 === undefined) {
-        alert("an error occured");
-        continue;
-      }
-      matching[i].push([v1, v2]);
-    }
-    if (unmatched_females.length == 1) last_one = unmatched_females[0];
-
-    while (unmatched_males.length >= 2) {
-      let [v1, v2] = [unmatched_males.pop(), unmatched_males.pop()];
-      if (v1 === undefined || v2 === undefined) {
-        alert("an error occured");
-        continue;
-      }
-      matching[i].push([v1, v2]);
-    }
-    if (unmatched_males.length == 1) last_one = unmatched_males[0];
-
-    // console.log(last_one)
-  }
-
-  // console.log(matching, unmatched)
-
-  return matching;
+  return best.map((perm) => toTeams(students, perm));
 };

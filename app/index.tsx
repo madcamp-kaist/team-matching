@@ -9,7 +9,7 @@ import * as Linking from 'expo-linking';
 import * as XLSX from 'xlsx';
 import { Profile } from '@/components/Profile';
 import { useSelected } from './_layout';
-import { Matching, Student, match } from '@/utils/algorithm';
+import { Matching, Student, isKaist, match } from '@/utils/algorithm';
 import { Entypo } from '@expo/vector-icons';
 
 export default function TabOneScreen() {
@@ -75,8 +75,8 @@ export default function TabOneScreen() {
   }
 
   const unmatched = {
-    gender: matching.map(v => v.filter(([v1, v2]) => v1.gender == v2.gender).flat()),
-    kaist: matching.map(v => v.filter(([v1, v2]) => v1.school != "KAIST" && v2.school != "KAIST").flat())
+    gender: matching.map(v => v.filter(team => team.every(s => s.gender == team[0].gender)).flat()),
+    kaist: matching.map(v => v.filter(team => !team.some(isKaist)).flat())
   }
 
   const unmatched_all = {
@@ -118,7 +118,7 @@ export default function TabOneScreen() {
         <View style={{ flex: 4, flexDirection: 'row', justifyContent: 'flex-start', alignItems: 'flex-start' }}>
           {[0, 1].map(week => <View style={{ flex: 1, padding: 20, alignItems: 'center', height: '100%' }}>
             <Text style={{ fontSize: 20, fontWeight:'bold'}}>{week + 1}주차</Text>
-            {matching[week].map(([v1, v2]) => <View style={{ flexDirection: 'row', width: 315, marginVertical: 3, backgroundColor: '#cccccc', justifyContent: 'space-between', borderRadius: 10 }}> <Profile {...v1} /> <Profile {...v2} /> </View>)}
+            {matching[week].map(team => <View key={team.map(s => s.name).join('-')} style={{ flexDirection: 'row', flexWrap: 'wrap', width: 315, marginVertical: 3, backgroundColor: '#cccccc', justifyContent: 'space-between', borderRadius: 10 }}>{team.map(s => <Profile key={s.name} {...s} />)}</View>)}
 
 
           </View>)}
